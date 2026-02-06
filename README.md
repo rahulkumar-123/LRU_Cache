@@ -23,23 +23,6 @@ This project implements a production-grade LRU cache combining:
 | **Exception Safe** | RAII-based resource management, exception-safe operations |
 | **Modern C++** | C++17 standard, uses STL, smart pointers, no manual memory management |
 
-## 📦 What's Included
-
-```
-d:\RAHUL\LRU\
-├── lru_cache.hpp           ← Main implementation (template class)
-├── test_lru_cache.cpp      ← Comprehensive test suite (10+ tests)
-├── example_usage.cpp       ← Real-world usage examples
-├── CMakeLists.txt          ← Cross-platform build configuration
-├── build.bat               ← Windows build script
-├── build.sh                ← Linux/macOS build script
-├── README.md               ← This file
-├── QUICK_REFERENCE.md      ← API cheat sheet
-├── GETTING_STARTED.md      ← Integration guide
-├── ARCHITECTURE.md         ← Design deep-dive
-├── BENCHMARKS.md           ← Performance analysis
-└── PROJECT_SUMMARY.md      ← Complete overview
-```
 
 ## 🚀 Quick Start
 
@@ -274,16 +257,7 @@ Perfect for:
 - **Session Management**: User session storage
 - **Asset Caching**: Game/graphics assets, textures
 - **Any bounded-memory scenario**: Where working set > cache capacity
-
-## 📖 Documentation
-
-| Document | Purpose | Read Time |
-|----------|---------|-----------|
-| **QUICK_REFERENCE.md** | API cheat sheet & common patterns | 5 min |
-| **GETTING_STARTED.md** | Integration guide & 5-minute start | 10 min |
-| **ARCHITECTURE.md** | Design decisions & algorithms explained | 15 min |
-| **BENCHMARKS.md** | Performance analysis & tuning guide | 10 min |
-| **PROJECT_SUMMARY.md** | Complete feature overview | 8 min |
+  
 
 ## 🔧 Integration
 
@@ -382,10 +356,6 @@ reader.join();
 - ✅ Detailed documentation
 - ✅ Performance benchmarks included
 
-## 📝 License
-
-This implementation is provided as-is for educational and commercial use.
-
 ## 🤝 Contributing
 
 Possible extensions:
@@ -395,16 +365,6 @@ Possible extensions:
 - Distributed caching support
 - Read-write lock variant for read-heavy workloads
 
-## 📞 Support
-
-- **Quick Start**: See GETTING_STARTED.md
-- **API Usage**: See QUICK_REFERENCE.md
-- **Implementation Details**: See ARCHITECTURE.md
-- **Performance**: See BENCHMARKS.md
-- **Code Examples**: See example_usage.cpp
-- **Tests**: See test_lru_cache.cpp
-
----
 
 ## 🎓 Example: Complete Web Cache
 
