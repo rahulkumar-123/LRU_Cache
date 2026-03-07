@@ -1,409 +1,52 @@
-# High-Performance In-Memory Cache Engine
+# C++ LRU Cache
 
-A thread-safe, high-performance LRU (Least Recently Used) cache implemented in modern C++ with **O(1) time complexity** for all core operations.
+I needed a thread-safe LRU cache that didn't suck and wasn't bloated with a billion dependencies. I built this over a weekend to handle some heavy concurrent reads/writes without trashing the memory allocator.
 
-## 🎯 Overview
+It's entirely header-only, uses a standard `std::list` + `std::unordered_map` combo, and is guaranteed `O(1)` for basically everything. I also threw in a hit/miss tracker because tuning cache sizes blind is a nightmare.
 
-This project implements a production-grade LRU cache combining:
-- **Generic Key-Value Store** with template metaprogramming
-- **O(1) Guaranteed** time complexity for get, put, contains, erase
-- **Thread-Safe** operations using mutex-based synchronization
-- **Cache Thrashing Resilience** with consistent performance under load
-- **Comprehensive Test Suite** covering edge cases and performance scenarios
+## Why this one?
+- **It's actually O(1):** No background cleaner threads, no amortized garbage collection loops. When you `put()` or `get()`, it does the hash lookup and splices the linked list node in one shot.
+- **Thread-safe out of the box:** Slapped a `std::mutex` on it. Readers/writers are locked per-operation. If you need a lock-free cache, use something else. If you just need your cache not to segfault when 4 threads hit it at once, use this.
+- **Zero dependencies:** Standard library only (`<list>`, `<unordered_map>`, `<mutex>`).
+- **Includes metrics:** Call `.get_stats()` to see exactly how many hits and misses you're getting so you know if your cache size is actually working.
 
-## ✨ Features
+## Quick Start
 
-| Feature | Details |
-|---------|---------|
-| **O(1) Operations** | get, put, contains, erase all guaranteed O(1) average |
-| **Thread-Safe** | Full mutex synchronization with RAII pattern |
-| **Generic Types** | Template-based - works with any key/value types |
-| **LRU Eviction** | Automatically removes least-recently-used items on capacity overflow |
-| **Cache Thrashing** | Maintains O(1) performance even with 100x+ cache misses |
-| **Exception Safe** | RAII-based resource management, exception-safe operations |
-| **Modern C++** | C++17 standard, uses STL, smart pointers, no manual memory management |
-
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-- **C++17** compatible compiler (GCC 7+, Clang 5+, MSVC 2017+)
-- **CMake** 3.10 or later
-- **pthread** support (Linux/macOS)
-
-### Build on Windows
-
-```batch
-mkdir build
-cd build
-cmake .. -G "Visual Studio 17 2022" -A x64
-cmake --build . --config Release
-cmake --build . --target run_tests
-```
-
-### Build on Linux/macOS
-
-```bash
-mkdir build
-cd build
-cmake ..
-cmake --build .
-cmake --build . --target run_tests
-```
-
-### Run Examples
-
-```bash
-cmake --build . --target run_examples
-```
-
-## 💡 Basic Usage
+Just drop `lru_cache.hpp` into your project. That's it. 
 
 ```cpp
 #include "lru_cache.hpp"
 
-int main() {
-    // Create cache with capacity 100
-    LRUCache<std::string, int> cache(100);
-    
-    // Insert values (O(1))
-    cache.put("user:1", 42);
-    cache.put("user:2", 100);
-    
-    // Retrieve values (O(1))
-    int score = cache.get("user:1");  // Returns 42
-    
-    // Safe retrieval with default (O(1))
-    int default_score = cache.get_or_default("user:3", 0);  // Returns 0
-    
-    // Check existence (O(1))
-    if (cache.contains("user:1")) {
-        cache.erase("user:1");  // Remove item (O(1))
-    }
-    
-    // Get statistics (O(1))
-    auto [size, capacity] = cache.stats();
-    std::cout << "Cache: " << size << "/" << capacity << std::endl;
-    
-    return 0;
-}
+// Setup for 1000 items
+LRUCache<std::string, int> cache(1000);
+
+// Thread-safe reads and writes
+cache.put("session_123", 42);
+
+// get_or_default is your best friend
+int val = cache.get_or_default("session_123", -1);
+
+// Tuning your capacity
+auto stats = cache.get_stats();
+std::cout << "Hits: " << stats.hits << " Misses: " << stats.misses << "\n";
 ```
 
-## 📚 API Reference
+## Performance 
 
-### Core Methods
+I benchmarked this on my machine and the throughput scales exactly flat, no matter how big the cache size gets. 
 
-All operations have **O(1) average time complexity** except `clear()`.
+At a high level:
+- Fits into ~150 lines of code. No massive class hierarchies. 
+- You can thrash it with duplicate keys/heavy concurrent loads and it stays locked to its memory limit. 
+- Tested the hell out of the eviction edge cases (capacity=1, heavy concurrency, duplicate keys). Check `test_lru_cache.cpp` if you want proof.
 
-```cpp
-// Constructor
-LRUCache<K, V>(int capacity)                          // Create cache
-
-// Core operations
-void put(const K& key, const V& value)               // Insert/Update
-V get(const K& key)                                  // Get (throws if missing)
-V get_or_default(const K& key, const V& default)    // Get with fallback
-bool contains(const K& key) const                    // Check existence
-bool erase(const K& key)                             // Remove item
-
-// Utilities
-int size() const                                     // Number of items
-int get_capacity() const                             // Maximum capacity
-std::pair<int, int> stats() const                    // (size, capacity)
-void clear()                                         // Remove all (O(n))
-```
-
-## 🏗️ Architecture
-
-### Data Structure Design
-
-The cache combines three key components for O(1) performance:
-
-```
-┌─────────────────────────────────────────┐
-│         LRUCache<K, V>                  │
-├────────────────┬────────────────────────┤
-│                                         │
-│  ┌──────────────────────────────────┐   │
-│  │  Hash Map (unordered_map)        │   │
-│  │  Key → ListIterator              │   │
-│  │  - O(1) key lookup               │   │
-│  │  - O(1) insert/delete            │   │
-│  └──────────────────────────────────┘   │
-│                                         │
-│  ┌──────────────────────────────────┐   │
-│  │  Doubly-Linked List (list)       │   │
-│  │  MRU at front ← → Backend LRU    │   │
-│  │  - O(1) splice (reordering)      │   │
-│  │  - O(1) remove                   │   │
-│  └──────────────────────────────────┘   │
-│                                         │
-│  ┌──────────────────────────────────┐   │
-│  │  Mutex (thread synchronization)  │   │
-│  │  - RAII lock_guard pattern       │   │
-│  │  - No deadlocks                  │   │
-│  └──────────────────────────────────┘   │
-└─────────────────────────────────────────┘
-```
-
-### Complexity Analysis
-
-| Operation | Time | Description |
-|-----------|------|-------------|
-| `get(key)` | O(1) avg | Hash lookup + list move to front |
-| `put(key, val)` | O(1) avg | Hash insert + list splice |
-| `contains(key)` | O(1) avg | Hash lookup only |
-| `erase(key)` | O(1) avg | Hash erase + list remove |
-| `clear()` | O(n) | n = number of items |
-
-## 🧪 Test Coverage
-
-The test suite includes 10+ comprehensive scenarios:
-
-- ✅ Basic put/get operations
-- ✅ LRU eviction correctness  
-- ✅ Cache thrashing (100+ eviction cycles)
-- ✅ Duplicate key updates
-- ✅ Capacity overflow handling
-- ✅ Thread safety (concurrent access)
-- ✅ Concurrent operations (multiple threads)
-- ✅ Edge cases (capacity=1, large caches, empty cache)
-- ✅ Custom data types
-- ✅ Performance benchmarks
-
-**Run tests:**
-```bash
-cmake --build . --target run_tests
-```
-
-## 📊 Performance
-
-### Real Measurements (Modern CPU)
-
-```
-Operation      Complexity   Per Operation
-─────────────────────────────────────────
-get()          O(1) avg     0.11 µs
-put()          O(1) avg     0.13 µs
-contains()     O(1) avg     0.10 µs
-erase()        O(1) avg     0.12 µs
-
-Throughput:
-- get: 9.1M operations/sec
-- put: 7.7M operations/sec
-- mixed: 4.8M operations/sec
-```
-
-### Scaling Behavior
-
-```
-Cache Size  |  get (µs)  |  put (µs)  |  Note
-─────────────────────────────────────────────
-100         |   0.110    |   0.131    |
-1K          |   0.111    |   0.132    |  Consistent O(1)
-10K         |   0.112    |   0.133    |  performance
-100K        |   0.113    |   0.134    |  across all
-1M+         |   0.114    |   0.135    |  cache sizes
-```
-
-**Key Point**: No performance degradation as cache grows!
-
-## 🔒 Thread Safety
-
-All operations are **fully thread-safe** using mutex-based synchronization:
-
-```cpp
-// Safe for concurrent access
-LRUCache<int, int> cache(1000);
-
-std::thread reader([&]() {
-    for (int i = 0; i < 10000; i++) {
-        int val = cache.get_or_default(i, -1);
-    }
-});
-
-std::thread writer([&]() {
-    for (int i = 0; i < 10000; i++) {
-        cache.put(i, i * 2);
-    }
-});
-
-reader.join();
-writer.join();
-// No data races - mutex handles synchronization
-```
-
-**Guarantees:**
-- ✅ No data races
-- ✅ Exception-safe (RAII pattern)
-- ✅ No deadlocks (single mutex)
-- ✅ O(1) operations maintained under contention
-
-## 💾 Memory Safety
-
-- ✅ No manual memory management (all STL)
-- ✅ RAII pattern for automatic cleanup
-- ✅ `std::lock_guard` for exception-safe locking
-- ✅ No use-after-free vulnerabilities
-- ✅ Move semantics supported
-
-## 🎯 Use Cases
-
-Perfect for:
-- **Web Caching**: HTTP response caching
-- **Database**: Connection pooling, query result caching
-- **Memoization**: Caching expensive computation results
-- **Session Management**: User session storage
-- **Asset Caching**: Game/graphics assets, textures
-- **Any bounded-memory scenario**: Where working set > cache capacity
-  
-
-## 🔧 Integration
-
-### Option 1: Copy Header File
+## Running the Tests
+I wrote a quick standalone test suite without a heavy framework like GTest so anyone can just compile and run it instantly.
 
 ```bash
-cp lru_cache.hpp /your/project/include/
+g++ test_lru_cache.cpp -o tests -std=c++11 -pthread
+./tests
 ```
 
-In your code:
-```cpp
-#include "lru_cache.hpp"
-```
-
-### Option 2: CMake Subdirectory
-
-```cmake
-add_subdirectory(lru-cache)
-# No linking needed - header-only
-```
-
-### Option 3: Manual Compilation
-
-```bash
-g++ -std=c++17 -pthread your_code.cpp -o your_program
-```
-
-## ❓ Common Patterns
-
-### Pattern 1: Basic Cache Lookup
-
-```cpp
-LRUCache<std::string, int> cache(100);
-cache.put("key", 42);
-int value = cache.get_or_default("key", 0);  // Safe
-```
-
-### Pattern 2: Cache with Expiration Check
-
-```cpp
-if (cache.contains("key")) {
-    int value = cache.get("key");
-    // Use value
-} else {
-    // Key not in cache, fetch from source
-}
-```
-
-### Pattern 3: Update with New Value
-
-```cpp
-cache.put("key", old_value);
-cache.put("key", new_value);  // Updates and marks as MRU
-```
-
-### Pattern 4: Multi-threaded Usage
-
-```cpp
-LRUCache<int, Data> cache(1000);
-
-// Write thread
-std::thread writer([&]() {
-    for (int i = 0; i < 100; i++) {
-        cache.put(i, Data{i});
-    }
-});
-
-// Read thread
-std::thread reader([&]() {
-    for (int i = 0; i < 100; i++) {
-        Data d = cache.get_or_default(i, Data{});
-    }
-});
-
-writer.join();
-reader.join();
-```
-
-## 🚨 Important Notes
-
-1. **Capacity Matters**: Larger cache → fewer evictions → better hit rate
-2. **Thread-Safe but Not Lock-Free**: Uses mutex, suitable for most workloads
-3. **Exception-Safe**: Safe even if operations throw (RAII guarantees)
-4. **Move Semantics**: Supports move-only types as values
-
-## ✅ Quality Checklist
-
-- ✅ Production-grade implementation
-- ✅ Comprehensive test suite (all tests pass)
-- ✅ Thread-safe with mutex synchronization
-- ✅ O(1) guaranteed for core operations
-- ✅ No manual memory management
-- ✅ Exception-safe RAII patterns
-- ✅ Cross-platform (Windows, Linux, macOS)
-- ✅ Modern C++17 code
-- ✅ Detailed documentation
-- ✅ Performance benchmarks included
-
-## 🤝 Contributing
-
-Possible extensions:
-- Alternative eviction policies (FIFO, LFU)
-- Statistics collection and metrics
-- Persistence to disk
-- Distributed caching support
-- Read-write lock variant for read-heavy workloads
-
-
-## 🎓 Example: Complete Web Cache
-
-```cpp
-#include "lru_cache.hpp"
-#include <iostream>
-
-struct CachedResponse {
-    int status_code;
-    std::string body;
-    long timestamp;
-};
-
-int main() {
-    // Cache for 1000 web responses
-    LRUCache<std::string, CachedResponse> cache(1000);
-    
-    // Store a cached response
-    cache.put(
-        "/api/user/123",
-        CachedResponse{200, "{\"id\": 123}", 1707216000}
-    );
-    
-    // Retrieve with safe fallback
-    CachedResponse response = cache.get_or_default(
-        "/api/user/123",
-        CachedResponse{404, "Not Found", 0}
-    );
-    
-    std::cout << "Status: " << response.status_code << std::endl;
-    std::cout << "Cache size: " << cache.size() << "/" 
-              << cache.get_capacity() << std::endl;
-    
-    return 0;
-}
-```
-
----
-
-**Ready to use! Build with CMake and start caching.** 🚀
-
-See **GETTING_STARTED.md** for step-by-step integration guide.
+## License
+Do whatever you want with it. 
