@@ -1,61 +1,39 @@
 @echo off
-REM Build script for LRU Cache Engine on Windows
-
 setlocal enabledelayedexpansion
 
-echo.
-echo ╔════════════════════════════════════════════════════════╗
-echo ║  LRU Cache Engine - Windows Build Script              ║
-echo ╚════════════════════════════════════════════════════════╝
-echo.
-
-REM Check if CMake is installed
+REM checking for cmake. bail if not there
 where cmake >nul 2>nul
 if %ERRORLEVEL% NEQ 0 (
-    echo ERROR: CMake is not installed or not in PATH
-    pause
+    echo cmake not found in PATH, install it first!
     exit /b 1
 )
 
-REM Create build directory
 if not exist "build" mkdir build
 pushd build
 
-echo [1/3] Configuring CMake...
+REM config phase
 cmake .. -G "Visual Studio 17 2022" -A x64
 if %ERRORLEVEL% NEQ 0 (
-    echo ERROR: CMake configuration failed
+    echo cmake config failed
     popd
-    pause
     exit /b 1
 )
 
-echo.
-echo [2/3] Building project...
+REM actual build
 cmake --build . --config Release
 if %ERRORLEVEL% NEQ 0 (
-    echo ERROR: Build failed
+    echo build failed
     popd
-    pause
     exit /b 1
 )
 
-echo.
-echo [3/3] Running tests...
+echo running tests real quick...
 cmake --build . --target run_tests
 if %ERRORLEVEL% NEQ 0 (
-    echo ERROR: Tests failed
+    echo tests failed!
     popd
-    pause
     exit /b 1
 )
 
-echo.
-echo ╔════════════════════════════════════════════════════════╗
-echo ║  Build completed successfully!                         ║
-echo ║  Output: ./build/bin/                                  ║
-echo ╚════════════════════════════════════════════════════════╝
-echo.
-
 popd
-pause
+
