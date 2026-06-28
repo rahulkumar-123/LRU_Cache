@@ -63,7 +63,7 @@ public:
 
         // Save to cache
         CacheLine line = {true, false, (uint64_t)it->req->key,
-                          it->req->key * 10}; // Fake RAM data
+                          it->req->key * 10}; // Simulate data payload from physical RAM
         data_store.put(it->req->key, line);
 
         // Complete the request
@@ -94,8 +94,7 @@ public:
         if (verbose)
           cout << "     * L1 HIT! (1 cycle delay)" << endl;
         req->data = result.data;
-        req->is_done = true; // In a perfect sim, we'd add this to a "hit
-                             // completion queue" for 1 cycle.
+        req->is_done = true;
       } else {
         // Cache Miss! Send to MSHR
         if (verbose)

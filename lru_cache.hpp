@@ -5,7 +5,7 @@
 #include <mutex>
 #include <stdexcept>
 
-// quick n dirty thread-safe lru cache 
+// Thread-safe LRU Cache implementation 
 template <typename K, typename V>
 class LRUCache {
     using Item = std::pair<K, V>;
@@ -19,7 +19,7 @@ class LRUCache {
     int hits = 0;
     int misses = 0;
     int evictions = 0;
-    mutable std::mutex mtx; // added later for parallel tests
+    mutable std::mutex mtx; // Protects against concurrent access
 
     // helper to mark item as recently used
     void bump_to_front(ListIt it) {
@@ -125,7 +125,7 @@ public:
         return true;
     }
 
-    // basic stats for tuning
+    // Metrics for performance profiling
     struct Stats {
         int size;
         int capacity;
