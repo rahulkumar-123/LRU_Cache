@@ -27,7 +27,7 @@ struct Request {
   int data = -1;
 };
 
-// Miss Status Holding Register
+// MSHR
 struct MSHR_Entry {
   Request *req;
   int cycles_remaining;
@@ -52,7 +52,7 @@ public:
     if (verbose)
       cout << "[Tick " << current_tick << "] Start processing..." << endl;
 
-    // 1. Process MSHR
+    // Process MSHR
     for (auto it = mshr_queue.begin(); it != mshr_queue.end();) {
       it->cycles_remaining--;
       if (it->cycles_remaining <= 0) {
@@ -63,7 +63,7 @@ public:
 
         // Save to cache
         CacheLine line = {true, false, (uint64_t)it->req->key,
-                          it->req->key * 10}; // Simulate data payload from physical RAM
+                          it->req->key * 10};
         data_store.put(it->req->key, line);
 
         // Complete the request
@@ -77,7 +77,7 @@ public:
       }
     }
 
-    // 2. Process incoming requests
+    // Process incoming requests
     while (!pending_requests.empty()) {
       Request *req = pending_requests.front();
       pending_requests.pop();
@@ -90,7 +90,7 @@ public:
       CacheLine result = data_store.get_or_default(req->key, dummy);
 
       if (result.valid) {
-        // L1 Hit!
+        // Hit!
         if (verbose)
           cout << "     * L1 HIT! (1 cycle delay)" << endl;
         req->data = result.data;
@@ -133,12 +133,11 @@ int main() {
   CycleAccurateCache cache;
 
   // Create 4 simultaneous requests from the CPU
-  Request r1 = {1, 42, false, -1}; // Miss -> MSHR
-  Request r2 = {2, 99, false, -1}; // Miss -> MSHR
-  Request r3 = {3, 42, false, -1}; // Miss -> MSHR (Fetching same address)
-  Request r4 = {4, 77, false, -1}; // Miss -> MSHR
+  Request r1 = {1, 42, false, -1};
+  Request r2 = {2, 99, false, -1};
+  Request r3 = {3, 42, false, -1};
+  Request r4 = {4, 77, false, -1};
 
-  // 4 requests hit the cache at the EXACT same time
   cache.add_request(&r1);
   cache.add_request(&r2);
   cache.add_request(&r3);
@@ -146,7 +145,6 @@ int main() {
 
   cout << "=== SIMULATION START ===" << endl;
 
-  // Simulate first 3 ticks to show structural hazards and MSHR queuing
   for (int i = 0; i < 3; i++) {
     cache.tick();
   }
@@ -154,10 +152,9 @@ int main() {
   cout
       << "\n... Fast forwarding simulator to Tick 100 (waiting on RAM) ...\n\n";
   for (int i = 3; i < 99; i++) {
-    cache.tick(false); // run quietly
+    cache.tick(false);
   }
 
-  // Tick 100 - 102 to see the RAM data arrive
   for (int i = 99; i < 103; i++) {
     cache.tick();
   }
