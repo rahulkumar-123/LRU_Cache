@@ -18,6 +18,7 @@ class LRUCache {
     int max_size;
     int hits = 0;
     int misses = 0;
+    int evictions = 0;
     mutable std::mutex mtx; // added later for parallel tests
 
     // helper to mark item as recently used
@@ -83,6 +84,7 @@ public:
             auto oldest = items.back();
             lookup.erase(oldest.first);
             items.pop_back();
+            evictions++;
         }
 
         // insert new key-val at front
@@ -129,10 +131,11 @@ public:
         int capacity;
         int hits;
         int misses;
+        int evictions;
     };
 
     Stats get_stats() const {
         std::lock_guard<std::mutex> lock(mtx);
-        return { (int)lookup.size(), max_size, hits, misses };
+        return { (int)lookup.size(), max_size, hits, misses, evictions };
     }
 };
